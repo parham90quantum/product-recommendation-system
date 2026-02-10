@@ -77,6 +77,7 @@ async function initializeApp() {
     await loadProducts();
     loadCart();
     loadFilters();
+    loadAdvancedFeatures(); // اضافه کردن این خط
     setupEventListeners();
 }
 
@@ -520,3 +521,258 @@ function showToast(message, type = 'info') {
 
 // راه‌اندازی برنامه
 document.addEventListener('DOMContentLoaded', initializeApp);
+// ویژگی‌های پیشرفته
+
+// 1. مرتب‌سازی محصولات
+function addSortingFeature() {
+    const productsGrid = document.getElementById('productsGrid');
+    const header = document.querySelector('.row.mb-3 .col');
+    
+    header.innerHTML = `
+        <div class="d-flex justify-content-between align-items-center">
+            <div class="alert alert-info mb-0">
+                <i class="fas fa-info-circle me-2"></i>
+                <span id="productCount">0</span> محصول یافت شد
+            </div>
+            <div class="dropdown">
+                <button class="btn btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown">
+                    <i class="fas fa-sort me-2"></i>
+                    مرتب‌سازی
+                </button>
+                <ul class="dropdown-menu">
+                    <li><a class="dropdown-item" href="#" data-sort="price-asc">قیمت: کم به زیاد</a></li>
+                    <li><a class="dropdown-item" href="#" data-sort="price-desc">قیمت: زیاد به کم</a></li>
+                    <li><a class="dropdown-item" href="#" data-sort="name-asc">نام: الف-ی</a></li>
+                    <li><a class="dropdown-item" href="#" data-sort="name-desc">نام: ی-الف</a></li>
+                    <li><a class="dropdown-item" href="#" data-sort="rating">بالاترین امتیاز</a></li>
+                </ul>
+            </div>
+        </div>
+    `;
+    
+    // اضافه کردن event listeners برای مرتب‌سازی
+    header.querySelectorAll('[data-sort]').forEach(item => {
+        item.addEventListener('click', (e) => {
+            e.preventDefault();
+            sortProducts(e.target.dataset.sort);
+        });
+    });
+}
+
+function sortProducts(sortType) {
+    let sortedProducts = [...filteredProducts];
+    
+    switch(sortType) {
+        case 'price-asc':
+            sortedProducts.sort((a, b) => a.price - b.price);
+            break;
+        case 'price-desc':
+            sortedProducts.sort((a, b) => b.price - a.price);
+            break;
+        case 'name-asc':
+            sortedProducts.sort((a, b) => a.title.localeCompare(b.title));
+            break;
+        case 'name-desc':
+            sortedProducts.sort((a, b) => b.title.localeCompare(a.title));
+            break;
+        case 'rating':
+            sortedProducts.sort((a, b) => b.rating.rate - a.rating.rate);
+            break;
+    }
+    
+    renderProducts(sortedProducts);
+    showToast(`مرتب‌سازی بر اساس ${getSortTypeName(sortType)} اعمال شد`, 'info');
+}
+
+function getSortTypeName(sortType) {
+    const names = {
+        'price-asc': 'قیمت (کم به زیاد)',
+        'price-desc': 'قیمت (زیاد به کم)',
+        'name-asc': 'نام (الف-ی)',
+        'name-desc': 'نام (ی-الف)',
+        'rating': 'امتیاز'
+    };
+    return names[sortType] || 'پیش‌فرض';
+}
+
+// 2. ویژگی علاقه‌مندی‌ها
+function addWishlistFeature() {
+    const wishlist = StorageManager.getWishlist() || [];
+    
+    // اضافه کردن دکمه wishlist به product card template
+    const originalRenderProducts = renderProducts;
+    window.renderProducts = function(products = filteredProducts) {
+        // کد قبلی renderProducts با اضافه شدن دکمه wishlist
+        const productsGrid = document.getElementById('productsGrid');
+        
+        if (products.length === 0) {
+            productsGrid.innerHTML = `
+                <div class="col-12 text-center">
+                    <i class="fas fa-search fa-3x text-muted mb-3"></i>
+                    <h4>محصولی یافت نشد</h4>
+                    <p class="text-muted">لطفاً فیلترهای جستجو را تغییر دهید</p>
+                </div>
+            `;
+            return;
+        }
+        
+        productsGrid.innerHTML = products.map(product => {
+            const isInWishlist = wishlist.some(item => item.id === product.id);
+            
+            return `
+                <div class="col-md-4 col-sm-6 mb-4">
+                    <div class="card product-card h-100">
+                        <div class="position-relative">
+                            <img src="${product.image}" class="card-img-top" alt="${product.title}">
+                            <span class="position-absolute top-0 end-0 m-2 badge ${getCategoryBadgeColor(product.category)}">
+                                ${product.category}
+                            </span>
+                            <button class="position-absolute top-0 start-0 m-2 btn btn-sm ${isInWishlist ? 'btn-danger' : 'btn-outline-danger'} wishlist-btn" data-id="${product.id}">
+                                <i class="fas ${isInWishlist ? 'fa-heart' : 'fa-heart'}"></i>
+                            </button>
+                        </div>
+                        <div class="card-body d-flex flex-column">
+                            <h5 class="card-title">${product.title}</h5>
+                            <div class="rating mb-2">
+                                ${generateRatingStars(product.rating.rate)}
+                                <small class="text-muted">(${product.rating.count})</small>
+                            </div>
+                            <p class="price mt-auto mb-2">$${product.price.toFixed(2)}</p>
+                            <div class="d-grid gap-2">
+                                <button class="btn btn-outline-primary view-details" data-id="${product.id}">
+                                    <i class="fas fa-eye me-2"></i>مشاهده جزئیات
+                                </button>
+                                <button class="btn btn-primary add-to-cart" data-id="${product.id}">
+                                    <i class="fas fa-cart-plus me-2"></i>افزودن به سبد
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }).join('');
+        
+        // اضافه کردن event listener برای دکمه‌های wishlist
+        productsGrid.querySelectorAll('.wishlist-btn').forEach(button => {
+            button.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const productId = e.target.closest('.wishlist-btn').dataset.id;
+                toggleWishlist(productId);
+            });
+        });
+    };
+}
+
+// اضافه کردن متد getWishlist به StorageManager
+StorageManager.getWishlist = function() {
+    const wishlist = localStorage.getItem('wishlist');
+    return wishlist ? JSON.parse(wishlist) : [];
+};
+
+StorageManager.saveWishlist = function(wishlist) {
+    localStorage.setItem('wishlist', JSON.stringify(wishlist));
+};
+
+function toggleWishlist(productId) {
+    const product = allProducts.find(p => p.id == productId);
+    if (!product) return;
+    
+    let wishlist = StorageManager.getWishlist();
+    const existingIndex = wishlist.findIndex(item => item.id == productId);
+    
+    if (existingIndex > -1) {
+        wishlist.splice(existingIndex, 1);
+        showToast('محصول از علاقه‌مندی‌ها حذف شد', 'warning');
+    } else {
+        wishlist.push(product);
+        showToast('محصول به علاقه‌مندی‌ها اضافه شد', 'success');
+    }
+    
+    StorageManager.saveWishlist(wishlist);
+    renderProducts();
+}
+
+// 3. اضافه کردن قابلیت dark mode
+function addDarkModeToggle() {
+    const header = document.querySelector('header');
+    const darkModeToggle = document.createElement('button');
+    darkModeToggle.className = 'btn btn-outline-secondary position-absolute top-0 start-0 m-3';
+    darkModeToggle.innerHTML = '<i class="fas fa-moon"></i>';
+    darkModeToggle.title = 'تغییر حالت تاریک/روشن';
+    
+    darkModeToggle.addEventListener('click', () => {
+        document.body.classList.toggle('dark-mode');
+        const isDarkMode = document.body.classList.contains('dark-mode');
+        darkModeToggle.innerHTML = isDarkMode ? '<i class="fas fa-sun"></i>' : '<i class="fas fa-moon"></i>';
+        localStorage.setItem('darkMode', isDarkMode);
+    });
+    
+    // بارگذاری حالت ذخیره شده
+    if (localStorage.getItem('darkMode') === 'true') {
+        document.body.classList.add('dark-mode');
+        darkModeToggle.innerHTML = '<i class="fas fa-sun"></i>';
+    }
+    
+    header.style.position = 'relative';
+    header.appendChild(darkModeToggle);
+}
+
+// اضافه کردن استایل dark mode
+const darkModeStyles = `
+    .dark-mode {
+        background-color: #121212;
+        color: #e0e0e0;
+    }
+    
+    .dark-mode .card {
+        background-color: #1e1e1e;
+        border-color: #333;
+    }
+    
+    .dark-mode .card-header {
+        background-color: #2d2d2d !important;
+    }
+    
+    .dark-mode .text-muted {
+        color: #aaa !important;
+    }
+    
+    .dark-mode .alert-info {
+        background-color: #1a3a5f;
+        color: #b3d9ff;
+    }
+    
+    .dark-mode footer {
+        background-color: #1a1a1a !important;
+    }
+    
+    .dark-mode .modal-content {
+        background-color: #1e1e1e;
+        color: #e0e0e0;
+    }
+    
+    .dark-mode .btn-outline-primary {
+        color: #4dabf7;
+        border-color: #4dabf7;
+    }
+    
+    .dark-mode .btn-outline-primary:hover {
+        background-color: #4dabf7;
+        color: #fff;
+    }
+`;
+
+// تابع برای بارگذاری ویژگی‌های پیشرفته
+function loadAdvancedFeatures() {
+    // اضافه کردن استایل dark mode
+    const style = document.createElement('style');
+    style.textContent = darkModeStyles;
+    document.head.appendChild(style);
+    
+    // اضافه کردن ویژگی‌های پیشرفته
+    addSortingFeature();
+    addWishlistFeature();
+    addDarkModeToggle();
+    
+    console.log('ویژگی‌های پیشرفته بارگیری شدند');
+}
